@@ -22,6 +22,11 @@ const cards = [
  ['profession', /повар|пекарь|технолог пищ/i, 'stores', 1, 'работа с продуктами'],
  ['profession', /уч[её]ный/i, 'analysis', 1, 'анализ и проверка гипотез'],
  ['profession', /грузчик/i, 'mobility', 1, 'перенос запасов'],
+ ['profession', /географ/i, 'outside', 1, 'навигация и оценка местности при безопасном выходе'],
+ ['hobby', /сбор дикоросов|сбор ягод|сбор орехов/i, 'outside', 1, 'поиск съедобных растений после окончания изоляции'],
+ ['hobby', /стрельб[аые]|стрелков/i, 'shelter', 0.5, 'навык обращения с оружием, если оно доступно'],
+ ['luggage', /гаечн.{0,12}ключ|набор ключей/i, 'tools', 1, 'ручной инструмент для подходящего ремонта'],
+ // Web development is not electronics repair, network restoration or robotics expertise.
  ['luggage', /консерв|суш[её]ных бобовых|питьевая вода/i, 'stores', 1, 'добавка к резервам'],
  ['luggage', /охотничий нож|инструмент/i, 'tools', 1, 'инструмент по назначению'],
  ['luggage', /аптечк|жгут|бинт|промывания ран/i, 'medicalSupply', 1, 'медицинское оснащение'],
@@ -163,7 +168,7 @@ const maintenanceTopic = /вентиляц|фильтр|кислород|зап�
 
 export function isStrategicMessage(message) {
  return !message || maintenanceTopic.test(message) ||
-  /мест|двое|две в бункер|выбрать|исключ|выгна|состав|полез|нужен|нужна|чем ты|зачем|бот\s*\d|горло|зареж|м[её]рт|труп|убью|поменял|гидропоник/i.test(message);
+  /мест|двое|две в бункер|выбрать|оставить|оставляем|остаться|кого ты хочешь|кого выбрал|исключ|выгна|состав|полез|нужен|нужна|чем ты|зачем|бот\s*\d|горло|зареж|м[её]рт|труп|убью|поменял|гидропоник/i.test(message);
 }
 
 export function strategicDiscussion(room, bot, message = '', speaker) {
@@ -190,6 +195,7 @@ export function strategicDiscussion(room, bot, message = '', speaker) {
  const selfRisk = concern(self);
  const compare = subject && subject.id !== self.id ? subject.name+': '+strength(subject)+'. ' : '';
  const candidate = chooseTarget(strategy, bot, room.revoteCandidates || ranked.map(p => p.id));
+ const asksKeep=/(?:кого|кто).{0,35}(?:остав|сохран)|(?:остав|сохран).{0,35}(?:кого|кто)|(?:выбрать|выбрал).{0,20}(?:двух|двоих|2)/i.test(text);
  const same = previous?.fingerprint === fingerprint && previous?.message === text;
  const hasHydroponics = [self, ...teammates].some(p => p.evidence.some(item => item.role === 'grow'));
  let reply;
@@ -216,6 +222,12 @@ export function strategicDiscussion(room, bot, message = '', speaker) {
  } else if (/зареж|горло|м[её]рт|убью|ты труп|поменял.{0,18}(?:хобби|карт)|(?:хобби|карт).{0,18}поменял/.test(text)) {
   const event = /поменял/.test(text) ? 'Обмен карт проверяется в журнале условий.' : 'Статус игроков определяет официальное голосование.';
   return {reply:event, position:previous};
+ } else if (asksKeep) {
+  // The bot is always one of its own proposed survivors, not an outside referee.
+  reply = prefix+'Я борюсь за одно место: '+strength(self)+'. '+
+   (partner ? 'Второе место предлагаю '+partner.name+': '+strength(partner)+'. ' :
+    'Других мест нет — я отстаиваю своё. ')+
+   (candidate ? 'Поэтому рассматриваю исключение '+candidate.name+'.' : '');
  } else if (/(?:кого|кто).{0,30}(?:исключ|выгна)|(?:исключ|выгна).{0,30}(?:кого|кого-то)/.test(text) && candidate) {
   reply = prefix+revising+'Предлагаю обсудить исключение '+candidate.name+'. '+strength(candidate)+'. '+pair;
  } else if (/полез|нужен|нужна|зачем.{0,24}(?:нам|ты|тебе)|чем ты|тво[яё] место/.test(text)) {
