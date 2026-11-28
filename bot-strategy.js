@@ -224,7 +224,7 @@ export function strategicDiscussion(room, bot, message = '', speaker) {
   return {reply:event, position:previous};
  } else if (asksKeep) {
   // The bot is always one of its own proposed survivors, not an outside referee.
-  reply = prefix+'Я борюсь за одно место: '+strength(self)+'. '+
+  reply = prefix+revising+'Я борюсь за одно место: '+strength(self)+'. '+
    (partner ? 'Второе место предлагаю '+partner.name+': '+strength(partner)+'. ' :
     'Других мест нет — я отстаиваю своё. ')+
    (candidate ? 'Поэтому рассматриваю исключение '+candidate.name+'.' : '');
