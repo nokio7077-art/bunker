@@ -136,3 +136,44 @@ test('492837 explains the named ballot when asked about “4 бота”',()=>{
  assert.match(answer,/Бот 4.*Медицина уже была представлена/);
  assert.doesNotMatch(answer,/Бот 2|Другая причина/);
 });
+
+test('686425 commander keeps self among exactly two choices, never proposes two other survivors',()=>{
+ const make=(id,name,profession,hobby)=>({...player(name),id,name,bot:id==='programmer',
+  aiPersona:id==='programmer'?'leader':undefined,alive:true,
+  cards:{profession,hobby},revealed:hobby?['profession','hobby']:['profession']});
+ const commander=make('programmer','Бот 1','Веб-программист');
+ const olga=make('geographer','Ольга','Географ','Сбор дикоросов (Ягоды и орехи)');
+ const alena=make('bookbinder','Алёна она Яна','Переплётчица');
+ const hunter=make('hunter','Лизунчик попрыгунчик','Териолог','Стрельба');
+ const makeup=make('makeup','мандавошка','Визажист');
+ const room={...createRoom('686425',olga),players:[commander,olga,alena,hunter,makeup],
+  capacity:2,round:4,phase:'turn',aiMode:true,testMode:true,
+  disaster:{name:'Восстание машин',hazard:'machines',isolation_days:90},
+  bunker:{energy_days:0,food_days:270,water_days:270,equipment:['Бочки']}};
+ const strategy=buildSurvivalStrategy(room,commander);
+ assert.equal(strategy.self.bestTeam.members.length,2);
+ assert.ok(strategy.self.bestTeam.members.some(p=>p.id===commander.id));
+ assert.equal(isStrategicMessage('Кого ты хочешь оставить?'),true);
+ const reply=strategicDiscussion(room,commander,'Кого ты хочешь оставить?',olga).reply;
+ assert.match(reply,/Я борюсь за одно место/);
+ assert.match(reply,/Второе место предлагаю/);
+ assert.doesNotMatch(reply,/веб-разработка пригодится для связи|управления оборудованием/i);
+ const second=strategicDiscussion(room,commander,'Ты можешь выбрать только двоих',olga).reply;
+ assert.match(second,/Мест 2, претендентов 5/);
+ assert.ok(!strategy.self.evidence.some(e=>e.reason.includes('управление оборудованием')));
+});
+
+test('686425 contradictory claims of laser eyes do not become evidence or engine deaths',()=>{
+ const commander={...player('Бот 1'),id:'bot',bot:true,aiPersona:'leader',alive:true,
+  cards:{profession:'Веб-программист'},revealed:['profession']};
+ const user={...player('мандавошка'),id:'u',alive:true,
+  cards:{profession:'Визажист'},revealed:['profession']};
+ const room={...createRoom('686425',user),players:[commander,user],capacity:1,
+  aiMode:true,testMode:true,round:3,disaster:{name:'Восстание машин',hazard:'machines'},
+  bunker:{food_days:100,energy_days:0}};
+ const baseline=buildSurvivalStrategy(room,commander).ranked.map(p=>p.individual);
+ const reply=strategicDiscussion(room,commander,'я стреляю лазерами из глаз и убила программиста',user);
+ assert.ok(reply);
+ assert.equal(commander.alive,true);
+ assert.deepEqual(buildSurvivalStrategy(room,commander).ranked.map(p=>p.individual),baseline);
+});
