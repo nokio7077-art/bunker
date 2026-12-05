@@ -136,7 +136,7 @@ function syncLandingMotion(){
 document.addEventListener('visibilitychange',syncLandingMotion);
 reducedMotion.addEventListener('change',e=>{if(e.matches){motionPaused=true;syncLandingMotion();}});
 function toast(message){document.querySelector('#toast').textContent=message;clearTimeout(toastTimer);toastTimer=setTimeout(()=>document.querySelector('#toast').textContent='',5500);}
-async function api(path,body,{ifNoneMatch=null}={}){
+async function api(path,body,{ifNoneMatch=null,conditional=false}={}){
  // Keep the credentials attached to THIS request. A delayed 401 from an old
  // poll must never invalidate a newly recovered session.
  const requestedSession=session;
@@ -154,7 +154,7 @@ async function api(path,body,{ifNoneMatch=null}={}){
   }
   throw new Error(data.error||'Ошибка сервера.');
  }
- return ifNoneMatch?{data,etag:r.headers.get('ETag')}:data;
+ return conditional?{data,etag:r.headers.get('ETag')}:data;
 }
 const brand=`<a class="brand" href="/" aria-label="Бункер — главная"><span class="brand-mark">Б</span>БУНКЕР<span class="edition">ONLINE / 01</span></a>`;
 const header=()=>`<header class="site-header ${state?'game-header':''}">${brand}${!state?`<span class="header-emblem" aria-hidden="true">${bunkerBadge}<img class="header-emblem-art" src="/images/ui/bunker-header.webp" alt="" width="360" height="120" decoding="async" onerror="this.hidden=true"></span>`:''}<div class="header-right"><span class="signal"></span><span>${state?'СЕАНС АКТИВЕН':'СВЯЗЬ УСТАНОВЛЕНА'}</span><button class="text-btn primary rules-button" data-action="rules">Правила →</button>${state?'<button class="text-btn" data-action="exit">Выйти</button>':''}</div></header>`;
@@ -557,7 +557,7 @@ async function refresh(){
  try{
   const sessionKey=requestedSession.code+':'+requestedSession.token;
   if(roomEtagSession!==sessionKey){roomEtag=null;roomEtagSession=sessionKey;}
-  const response=await api(`/api/rooms/${requestedSession.code}`,undefined,{ifNoneMatch:roomEtag});
+  const response=await api(`/api/rooms/${requestedSession.code}`,undefined,{ifNoneMatch:roomEtag,conditional:true});
   // A request started before a local action must never overwrite its newer result.
   if(busy||requestedEpoch!==actionEpoch||session!==requestedSession)return;
   refreshFailures=0;nextRefreshAt=0;
