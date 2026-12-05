@@ -52,10 +52,10 @@ test('temporary network failures never log out the player, and notification is n
  let offline=true, fetched=0;
  const context={
   session:{code:'123456',token:'active'},busy:false,refreshInFlight:false,
-  actionEpoch:0,last:'',state:null,restoringSession:false,
+  actionEpoch:0,last:'',state:null,restoringSession:false,roomEtag:null,roomEtagSession:null,
   nextRefreshAt:0,refreshFailures:0,connectionInterrupted:false,
   document:{hidden:false},Date,JSON,Math,
-  api:async()=>{fetched++;if(offline)throw new Error('Failed to fetch');return {phase:'lobby',players:[]};},
+  api:async()=>{fetched++;if(offline)throw new Error('Failed to fetch');return {data:{phase:'lobby',players:[]},etag:'\"state\"'};},
   toast:s=>notices.push(s),
   prepareDisasterArtwork:()=>{},prepareBunkerArtwork:()=>{},render:()=>{}
  };
