@@ -52,6 +52,7 @@ let session;try{session=JSON.parse(localStorage.getItem('bunker-session'));}catc
 let restoringSession=Boolean(session?.code&&session?.token);
 let state, busy=false, last='', mode='create', toastTimer, specialDraft=null;
 let refreshInFlight=false, actionEpoch=0;
+let roomEtag=null,roomEtagSession=null;
 let nextRefreshAt=0, refreshFailures=0, connectionInterrupted=false;
 let inviteOpen=false, inviteOrigin=null, inviteMdnsOrigin=null;
 const inviteCode=new URLSearchParams(location.search).get('join');
@@ -135,14 +136,16 @@ function syncLandingMotion(){
 document.addEventListener('visibilitychange',syncLandingMotion);
 reducedMotion.addEventListener('change',e=>{if(e.matches){motionPaused=true;syncLandingMotion();}});
 function toast(message){document.querySelector('#toast').textContent=message;clearTimeout(toastTimer);toastTimer=setTimeout(()=>document.querySelector('#toast').textContent='',5500);}
-async function api(path,body){
+async function api(path,body,{ifNoneMatch=null,conditional=false}={}){
  // Keep the credentials attached to THIS request. A delayed 401 from an old
  // poll must never invalidate a newly recovered session.
  const requestedSession=session;
  const sent=Date.now();
- const r=await fetch(path,{method:body?'POST':'GET',headers:{'Content-Type':'application/json',...(requestedSession?{Authorization:`Bearer ${requestedSession.token}`}:{})},body:body?JSON.stringify(body):undefined});
+ const r=await fetch(path,{method:body?'POST':'GET',headers:{'Content-Type':'application/json',...(requestedSession?{Authorization:`Bearer ${requestedSession.token}`}:{}),...(ifNoneMatch?{'If-None-Match':ifNoneMatch}:{})},body:body?JSON.stringify(body):undefined});
  const received=Date.now(),serverNow=Number(r.headers.get('X-Server-Time'));
  if(Number.isFinite(serverNow)&&serverNow>0)serverClockOffsetMs=serverNow-(sent+received)/2;
+ // A 304 has no JSON body. Avoid parsing or repainting an unchanged room.
+ if(r.status===304&&ifNoneMatch)return {notModified:true,etag:ifNoneMatch};
  const data=await r.json();
  if(!r.ok){
   if((r.status===401||r.status===404&&requestedSession)&&requestedSession&&
@@ -151,7 +154,7 @@ async function api(path,body){
   }
   throw new Error(data.error||'Ошибка сервера.');
  }
- return data;
+ return conditional?{data,etag:r.headers.get('ETag')}:data;
 }
 const brand=`<a class="brand" href="/" aria-label="Бункер — главная"><span class="brand-mark">Б</span>БУНКЕР<span class="edition">ONLINE / 01</span></a>`;
 const header=()=>`<header class="site-header ${state?'game-header':''}">${brand}${!state?`<span class="header-emblem" aria-hidden="true">${bunkerBadge}<img class="header-emblem-art" src="/images/ui/bunker-header.webp" alt="" width="360" height="120" decoding="async" onerror="this.hidden=true"></span>`:''}<div class="header-right"><span class="signal"></span><span>${state?'СЕАНС АКТИВЕН':'СВЯЗЬ УСТАНОВЛЕНА'}</span><button class="text-btn primary rules-button" data-action="rules">Правила →</button>${state?'<button class="text-btn" data-action="exit">Выйти</button>':''}</div></header>`;
@@ -552,11 +555,16 @@ async function refresh(){
  refreshInFlight=true;
  const requestedSession=session, requestedEpoch=actionEpoch;
  try{
-  const data=await api(`/api/rooms/${requestedSession.code}`);
+  const sessionKey=requestedSession.code+':'+requestedSession.token;
+  if(roomEtagSession!==sessionKey){roomEtag=null;roomEtagSession=sessionKey;}
+  const response=await api(`/api/rooms/${requestedSession.code}`,undefined,{ifNoneMatch:roomEtag,conditional:true});
   // A request started before a local action must never overwrite its newer result.
   if(busy||requestedEpoch!==actionEpoch||session!==requestedSession)return;
   refreshFailures=0;nextRefreshAt=0;
   if(connectionInterrupted){connectionInterrupted=false;toast('Соединение восстановлено.');}
+  if(response.notModified)return;
+  const data=response.data;
+  roomEtag=response.etag||null;
   const serial=JSON.stringify(data);
   if(serial!==last||restoringSession){state=data;prepareDisasterArtwork(state?.disaster);prepareBunkerArtwork(state?.bunker);last=serial;restoringSession=false;render();}
  }catch(e){
@@ -665,4 +673,4 @@ app.addEventListener('error',e=>{
  const original=disasterImageFor(state?.disaster)?.src;if(original&&!e.target.dataset.originalFallback){e.target.dataset.originalFallback='true';e.target.src=original;return;}
  failedDisasterImages.add(disasterImageFor(state?.disaster)?.src||e.target.getAttribute('src'));render();toast('Не удалось загрузить изображение. Показан текст карточки.');
 },true);
-render();refresh();setInterval(refresh,800);setInterval(updateTimers,250);document.addEventListener('visibilitychange',()=>{if(!document.hidden){nextRefreshAt=0;updateTimers();refresh();}});
+render();refresh();setInterval(refresh,1500);setInterval(updateTimers,250);document.addEventListener('visibilitychange',()=>{if(!document.hidden){nextRefreshAt=0;updateTimers();refresh();}});
