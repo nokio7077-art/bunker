@@ -1,4 +1,5 @@
 import http from 'node:http';
+import { createHash } from 'node:crypto';
 import { getLocalIpv4, startLocalMdns } from './local-network.js';
 import { readFileSync, existsSync, statSync, createReadStream } from 'node:fs';
 import { createRoomStore } from './room-storage.js';
@@ -203,10 +204,21 @@ export const server=http.createServer(async(req,res)=>{
   // Save heartbeats periodically, but not on every 1.5-second client poll.
   let changed=false;
   if(!me.recoveryCode){me.recoveryCode=randomBytes(12).toString('hex');changed=true;}
-  if(!me.lastSeen || now-me.lastSeen>=15000){me.lastSeen=now;changed=true;}
+  // Presence heartbeats are ephemeral. Disk fsync on every client heartbeat
+  // blocks the event loop for all players, particularly in larger rooms.
+  if(!me.lastSeen || now-me.lastSeen>=15000)me.lastSeen=now;
   if(advanceRoom(room,now))changed=true;
   if(changed)save();
-  if(req.method==='GET' && !match[2]) return send(200,view(room,me));
+  if(req.method==='GET' && !match[2]) {
+   const snapshot=JSON.stringify(view(room,me));
+   // This validator is computed from this player's filtered, private view.
+   // Never share ETags across player sessions or cache private responses.
+   const etag='"'+createHash('sha256').update(snapshot).digest('hex')+'"';
+   res.setHeader('ETag',etag);
+   if(req.headers['if-none-match']===etag){res.writeHead(304);return res.end();}
+   res.writeHead(200,{'Content-Type':'application/json; charset=utf-8'});
+   return res.end(snapshot);
+  }
   if(req.method==='GET' && match[2]==='special') return send(200,specialOptions(room,me));
   if(req.method==='POST' && match[2]==='ai-chat') {
    if(!room.aiMode||!room.testMode)return send(403,{error:'ИИ-боты доступны только в экспериментальной тестовой игре.'});
